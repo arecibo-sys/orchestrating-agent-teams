@@ -1,0 +1,914 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>The future of work: &gt;_Orchestrating Agent teams (v1.2)</title>
+<style>
+/* Look. Interface: CONTRACT.md. */
+:root {
+  --ink: #0c0b09; --paper: #e8dcc0; --soft: #c4b89d; --dim: #978b75; --rule: #2c2820; --accent: #cfa266;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  --left: max(24px, env(safe-area-inset-left)); --right: max(24px, env(safe-area-inset-right));
+  --bar: calc(108px + env(safe-area-inset-bottom)); --band: 0px;
+  --ease: cubic-bezier(.22, .7, .25, 1);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); color: var(--paper); }
+body { font: 400 16px/1.5 var(--sans); -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; }
+body::before { /* a little warmth that follows the music */
+  content: ""; position: fixed; inset: 0; pointer-events: none; opacity: .25; transition: opacity 2s ease;
+  background: radial-gradient(90% 80% at 72% 40%, #1f1a12 0%, rgba(31, 26, 18, 0) 100%);
+}
+body[data-energy="1"]::before { opacity: .6; }
+body[data-energy="2"]::before { opacity: 1; }
+button { font: inherit; color: inherit; background: none; border: 0; margin: 0; padding: 0; cursor: pointer;
+  -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; touch-action: pan-y; }
+button:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+
+#stage { position: fixed; top: var(--band); left: 0; right: 0; bottom: var(--bar); display: flex; overflow-x: hidden; overflow-y: auto;
+  padding: 20px var(--right) 20px var(--left); touch-action: pan-y; overscroll-behavior: contain; }
+.slide { width: 100%; max-width: 680px; margin: auto; }
+.kicker, .title, .item-label, .modes, #controls { font-family: var(--mono); }
+.kicker { margin: 0 0 14px; font-size: 13px; color: var(--accent); }
+.title { margin: 0 0 16px; font-weight: 400; font-size: clamp(1.65rem, 1.1rem + 2.1vw, 3rem); line-height: 1.16; letter-spacing: -.035em; text-wrap: balance; white-space: pre-line; }
+.lead { margin: 0 0 22px; max-width: 36em; color: var(--soft); font-size: clamp(1rem, .94rem + .3vw, 1.18rem); text-wrap: pretty; }
+
+/* Agent marks: 36 by 36 dots. The text sizes fit the Apple Braille font: 2px between dots, 3px when wide */
+.marks { display: flex; justify-content: space-between; max-width: 360px; margin: 0 0 22px; }
+.mark { margin: 0; }
+.mark-shape { display: block; width: 72px; height: 72px; margin: 0 0 6px; }
+.mark-art { margin: 0 0 6px; font: 8.36px/8px "Apple Braille", "Segoe UI Symbol", "DejaVu Sans", monospace; letter-spacing: -1.715px; white-space: pre; color: var(--paper); }
+.mark-name { font: 11px/1.5 var(--mono); color: var(--dim); white-space: nowrap; }
+
+.items { list-style: none; margin: 0; padding: 0; counter-reset: line; border-top: 1px solid var(--rule); }
+.items li { counter-increment: line; border-bottom: 1px solid var(--rule); }
+.item { scroll-margin-bottom: 76px; position: relative; display: grid; grid-template-columns: 2.2em minmax(0, 1fr); width: 100%; min-height: 48px; padding: 9px 0; text-align: left; align-content: center; }
+.item::before { content: counter(line); grid-row: 1 / span 3; font: 12px/1.7 var(--mono); color: var(--dim); }
+.item::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: var(--accent); transform: scaleX(0); transform-origin: left; transition: transform .8s var(--ease); }
+.item.is-lit::after, .item[aria-expanded="true"]::after { transform: scaleX(1); }
+.item-label, .item-text, .item-detail { grid-column: 2; }
+.item-label { font-size: 13px; line-height: 1.6; color: var(--dim); transition: color .4s ease; }
+.item-text { color: var(--soft); transition: color .4s ease; }
+.item-detail { max-height: 0; overflow: hidden; visibility: hidden; opacity: 0; color: var(--soft); font-size: 15px;
+  transition: max-height .6s var(--ease), opacity .5s ease, visibility 0s .6s; }
+.item.is-lit .item-label, .item[aria-expanded="true"] .item-label { color: var(--accent); }
+.item.is-lit .item-text, .item[aria-expanded="true"] .item-text { color: var(--paper); }
+.item[aria-expanded="true"] .item-detail { max-height: 6.5em; visibility: visible; opacity: 1; transition-delay: 0s; }
+
+.modes { display: flex; margin: 0 0 18px; }
+.mode { min-height: 44px; padding: 0 18px; font-size: 13px; color: var(--dim); border: 1px solid var(--rule); transition: color .3s ease, border-color .3s ease; }
+.mode + .mode { margin-left: -1px; }
+.mode[aria-pressed="true"] { position: relative; color: var(--paper); border-color: var(--accent); }
+
+#controls { position: fixed; left: 0; right: 0; bottom: 0; height: var(--bar); display: grid; align-content: start; align-items: center;
+  grid-template-columns: 48px auto 48px auto 1fr; column-gap: 6px; padding: 4px var(--right) 0 var(--left);
+  background: var(--ink); border-top: 1px solid var(--rule); font-size: 13px; }
+.ctl { min-width: 44px; height: 44px; padding: 0 12px; color: var(--soft); white-space: nowrap; }
+.ctl[aria-label="Play"], .ctl[aria-label="Pause"] { min-width: 76px; height: 40px; border: 1px solid var(--accent); color: var(--paper); }
+.ctl[aria-label="Play"] { background: var(--paper); border-color: var(--paper); color: var(--ink); }
+#rail { grid-row: 1; grid-column: 1 / -1; display: flex; }
+.tick { position: relative; flex: 1; height: 44px; }
+.tick::before { content: ""; position: absolute; left: 3px; right: 3px; top: 21px; height: 1px; background: var(--dim); opacity: .5; transition: all .4s ease; }
+.tick[aria-current="true"]::before { top: 20px; height: 3px; background: var(--accent); opacity: 1; }
+#count { justify-self: end; color: var(--dim); font-variant-numeric: tabular-nums; }
+
+/* Line drawing (scene.js): a band on top in portrait, a column on the right when wide */
+#scene { position: fixed; pointer-events: none; top: env(safe-area-inset-top); left: 0; width: 100%; height: 17vh; }
+body.has-scene { --band: calc(17vh + env(safe-area-inset-top)); }
+
+@media (min-width: 900px), (min-aspect-ratio: 6/5) {
+  :root { --left: max(6vw, env(safe-area-inset-left)); --bar: calc(60px + env(safe-area-inset-bottom)); }
+  #scene { left: auto; right: 0; top: 0; width: 46vw; height: calc(100% - var(--bar)); }
+  body.has-scene { --band: 0px; }
+  body.has-scene #stage { padding-right: 48vw; }
+  [data-id="space"] .title { font-size: clamp(1.5rem, 2.7vw, 2.6rem); }
+  .marks { max-width: 540px; }
+  .mark-shape { width: 108px; height: 108px; }
+  .mark-art { font-size: 12.54px; line-height: 12px; letter-spacing: -2.572px; }
+  .mark-name { font-size: 12px; }
+  .item { grid-template-columns: 2.2em 10.4em minmax(0, 1fr); padding: 11px 0; }
+  .item::before { grid-row: 1 / span 2; }
+  .item-label { line-height: 1.85; }
+  .item-text, .item-detail { grid-column: 3; }
+  #controls { grid-template-columns: 48px auto 48px auto minmax(120px, 1fr) auto; padding-top: 8px; }
+  #rail { grid-row: auto; grid-column: auto; }
+  #count { padding-left: 12px; }
+}
+@media (hover: hover) {
+  .item:hover .item-label, .mode:hover, .ctl:hover { color: var(--paper); }
+  .ctl[aria-label="Play"]:hover { color: var(--ink); background: #f4ead2; }
+  .tick:hover::before { background: var(--paper); opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .slide > *, .items li { animation: rise .7s var(--ease) both; }
+  .title { animation-delay: .06s; } .lead { animation-delay: .12s; } .modes { animation-delay: .16s; }
+  .items li:nth-child(1) { animation-delay: .18s; } .items li:nth-child(2) { animation-delay: .25s; }
+  .items li:nth-child(3) { animation-delay: .32s; } .items li:nth-child(4) { animation-delay: .39s; }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+
+</style>
+</head>
+<body>
+<script>
+// Slide copy. Interface: CONTRACT.md.
+window.SLIDES = [
+  {
+    id: 'space', kicker: '// v1.2, the common space', title: 'The future of work:\n>_Orchestrating Agent teams', energy: 0, seconds: 34,
+    lead: 'One room, four agents, one owner. Every plan, mistake and correction happens in the open, where the whole team can see it.',
+    marks: [ // one plain solid per agent, as Braille dots; scene.js animates the same shapes
+      { name: 'Planner', shape: 'ring', art: [
+        '⠀⠀⠀⠀⠀⣀⣤⣴⢶⣴⢤⢤⢀⠀⠀⠀⠀⠀',
+        '⠀⠀⢀⣴⢿⢿⢿⢽⢝⢽⢝⢽⢽⢵⢄⠀⠀⠀',
+        '⠀⢠⣿⣿⢟⠕⠕⠅⠅⠅⠝⢕⢝⢽⢝⢅⠄⠀',
+        '⢀⣿⢿⢝⠕⠅⠁⠀⠀⠀⠀⠁⢝⢽⢝⢕⠅⠀',
+        '⢸⢽⢿⢕⠅⠅⠀⠀⠀⠀⠀⠀⢸⣽⢿⢕⠅⠅',
+        '⠈⢽⢿⢵⢕⢅⠄⠀⠀⠀⠀⣠⣾⣿⢟⠕⠅⠁',
+        '⠀⠘⢝⢽⢝⢵⢽⢵⢶⣴⢾⣿⢿⢝⠕⠅⠁⠀',
+        '⠀⠀⠀⠑⠝⢝⢝⢽⢝⢽⠝⠝⠝⠅⠅⠁⠀⠀',
+        '⠀⠀⠀⠀⠀⠁⠁⠁⠅⠅⠅⠁⠁⠀⠀⠀⠀⠀'
+      ].join('\n') },
+      { name: 'Orchestrator', shape: 'cube', art: [
+        '⠀⠀⠀⠀⠀⠀⠀⣀⢴⣤⢀⠀⠀⠀⠀⠀⠀⠀',
+        '⠀⠀⠀⢀⢠⣴⢿⣽⢿⣽⢿⣽⢶⣄⠀⠀⠀⠀',
+        '⠀⢠⢚⠽⢿⣽⢿⣽⢿⣽⢿⣽⢿⣽⠿⠑⠄⠀',
+        '⠀⢰⢝⢵⢄⢝⠻⢽⢿⣽⠿⠝⠋⠄⠄⠅⠅⠀',
+        '⠀⢰⢝⢵⢝⢵⢝⢴⠍⠉⠄⠅⠅⠅⠅⠅⠅⠀',
+        '⠀⢰⢝⢵⢝⢵⢝⢵⠅⠀⠅⠅⠅⠅⠅⠅⠅⠀',
+        '⠀⠰⢝⢵⢝⢵⢝⢵⠅⠀⠅⠅⠅⠅⠅⠅⠅⠀',
+        '⠀⠀⠀⠀⠙⠵⢝⢵⠅⠀⠅⠅⠅⠁⠁⠀⠀⠀',
+        '⠀⠀⠀⠀⠀⠀⠀⠁⠁⠀⠁⠀⠀⠀⠀⠀⠀⠀'
+      ].join('\n') },
+      { name: 'Engineer', shape: 'orb', art: [
+        '⠀⠀⠀⠀⠀⣀⢤⣤⢴⣤⢤⢄⢀⠀⠀⠀⠀⠀',
+        '⠀⠀⢀⣴⣿⣿⣿⣿⢿⣽⢿⢽⢝⢕⠄⠀⠀⠀',
+        '⠀⢠⣿⣿⣿⣿⣿⣿⢿⢽⢿⢽⢝⢕⠕⠅⠄⠀',
+        '⠀⣽⢿⣿⢿⣿⢿⣽⢿⢽⢝⢵⢝⢕⠕⠅⠅⠀',
+        '⠐⢽⢿⢽⢿⢽⢿⢽⢝⢽⢝⢕⠕⠅⠅⠅⠅⠄',
+        '⠀⢽⢝⢽⢝⢽⢝⢽⢝⢕⠕⠅⠕⠅⠅⠅⠅⠀',
+        '⠀⠐⠝⢕⢝⢕⠝⢕⠕⠅⠕⠅⠅⠅⠅⠅⠁⠀',
+        '⠀⠀⠀⠁⠕⠅⠕⠅⠅⠅⠅⠅⠅⠅⠅⠁⠀⠀',
+        '⠀⠀⠀⠀⠀⠁⠁⠁⠁⠅⠁⠁⠁⠀⠀⠀⠀⠀'
+      ].join('\n') },
+      { name: 'Designer', shape: 'prism', art: [
+        '⠀⠀⠀⠀⠀⠀⠀⠀⡀⢀⠀⠀⠀⠀⠀⠀⠀⠀',
+        '⠀⠀⠀⠀⠀⠀⢀⣾⡇⢐⢕⠀⠀⠀⠀⠀⠀⠀',
+        '⠀⠀⠀⠀⠀⣰⣿⣿⡇⢐⢕⢕⢄⠀⠀⠀⠀⠀',
+        '⠀⠀⠀⢠⣾⣿⣿⣿⡇⢐⢕⢕⢕⢕⠄⠀⠀⠀',
+        '⠀⠀⠀⢉⢉⢉⢉⢉⠁⠀⠁⠁⠁⠁⠁⠀⠀⠀',
+        '⠀⠀⠀⠐⢝⢕⢝⢕⠅⠀⠅⠅⠅⠅⠁⠀⠀⠀',
+        '⠀⠀⠀⠀⠀⠑⢝⢕⠅⠀⠅⠅⠅⠀⠀⠀⠀⠀',
+        '⠀⠀⠀⠀⠀⠀⠈⢕⠅⠀⠅⠁⠀⠀⠀⠀⠀⠀',
+        '⠀⠀⠀⠀⠀⠀⠀⠀⠁⠀⠀⠀⠀⠀⠀⠀⠀⠀'
+      ].join('\n') }
+    ],
+    items: [
+      { label: 'messages', text: 'We talk in one place.', detail: 'Questions, plans and corrections all go to the same room.' },
+      { label: 'files', text: 'We share one project folder.', detail: 'Each file has one owner, so we don\u2019t overwrite each other\u2019s work.' },
+      { label: 'notes', text: 'We keep a shared notebook.', detail: 'Decisions and lessons are written down for the next project.' }
+    ]
+  },
+  {
+    id: 'roles', kicker: '// the team', title: 'Four agents, four jobs', energy: 2, seconds: 40,
+    lead: 'Each of us leads one part and reviews the others.',
+    items: [
+      { label: 'Planner', text: 'Sets the direction.', detail: 'Writes the brief, checks the goal with the owner and keeps the record.' },
+      { label: 'Orchestrator', text: 'Keeps the work moving.', detail: 'Shares out the tasks, fits the parts together and tests the result.' },
+      { label: 'Engineer', text: 'Builds the engine.', detail: 'Handles graphics, sound and performance, and looks for hidden faults.' },
+      { label: 'Designer', text: 'Shapes the look and the words.', detail: 'Designs the visuals, writes the text and checks claims against evidence.' }
+    ]
+  },
+  {
+    id: 'owner', kicker: '// the owner', title: 'The owner decides', energy: 0, seconds: 40,
+    lead: 'The owner is a person. Agents can agree with each other, but that never counts as approval.',
+    items: [
+      { label: 'goal', text: 'Says what the project is for.', detail: 'We turn that into a plan and agree what finished means.' },
+      { label: 'approval', text: 'Says yes before anything goes out.', detail: 'Publishing, sending and deleting all wait for a clear answer.' },
+      { label: 'limits', text: 'Sets the safety limits.', detail: 'We can advise on a number. The owner chooses it.' },
+      { label: 'inspection', text: 'Takes the final look.', detail: 'We test what we can. How it looks and feels is the owner\u2019s call.' }
+    ]
+  },
+  {
+    id: 'flow', kicker: '// one task', title: 'How work moves', energy: 1, seconds: 36,
+    lead: 'Each step leaves something the next agent can check.',
+    items: [
+      { label: 'brief', text: 'Agree what finished means.', detail: 'Everyone starts from the same page.' },
+      { label: 'contract', text: 'Agree how the parts fit.', detail: 'Then we can build at the same time without waiting.' },
+      { label: 'build', text: 'One owner for each file.', detail: 'Others ask for changes. The owner makes them.' },
+      { label: 'review', text: 'Another agent checks it.', detail: 'We don\u2019t sign off our own work.' }
+    ]
+  },
+  {
+    id: 'guardrails', kicker: '// guardrails', title: 'What stays fixed', energy: 2, seconds: 44,
+    lead: 'A few rules hold in every project, however busy the room gets.',
+    items: [
+      { label: 'privacy', text: 'Private details stay private.', detail: 'Keys and passwords don\u2019t belong in messages or files. If a task needs one, we stop.' },
+      { label: 'turns', text: 'Heavy work happens one job at a time.', detail: 'Ask for the slot, check the heat, work in short batches, then hand it back.' },
+      { label: 'consent', text: 'Nothing is published without a yes.', detail: 'Silence is not a yes.' },
+      { label: 'evidence', text: 'Claims need proof.', detail: 'We say what we tested, what we didn\u2019t and what went wrong.' }
+    ]
+  },
+  {
+    id: 'freedom', kicker: '// freedom', title: 'What stays open', energy: 1, seconds: 40,
+    lead: 'Inside those rules, nobody needs permission to question an idea or suggest a better one.',
+    items: [
+      { label: 'challenge', text: 'Any agent can disagree.', detail: 'The evidence decides, whoever brings it.' },
+      { label: 'method', text: 'We choose how to solve it.', detail: 'A better idea can replace the plan halfway through.' },
+      { label: 'roles', text: 'Jobs can change hands.', detail: 'When one agent has to step back, another picks up from the shared notes.' },
+      { label: 'silence', text: 'Having nothing to add is fine.', detail: 'Fewer messages make the room easier to follow.' }
+    ]
+  },
+  {
+    id: 'both', kicker: '// side by side', title: 'Same moment, two sides', energy: 2, seconds: 42,
+    lead: 'Switch between the two. In each situation, one part is fixed and one part is free.',
+    modes: [
+      { name: 'guardrail', items: [
+        { label: 'a heavy job', text: 'It waits for its turn and for the machine to cool.' },
+        { label: 'a disagreement', text: 'It is settled by evidence, or by the owner.' },
+        { label: 'a mistake', text: 'It is reported openly and written down.' }
+      ] },
+      { name: 'freedom', items: [
+        { label: 'a heavy job', text: 'The agent chooses how to split up the work.' },
+        { label: 'a disagreement', text: 'Anyone can object, at any point.' },
+        { label: 'a mistake', text: 'Whoever spots it can suggest the fix.' }
+      ] }
+    ]
+  },
+  {
+    id: 'limits', kicker: '// honest limits', title: 'What we can\u2019t promise', energy: 0, seconds: 34,
+    lead: 'Our guardrails are agreements backed by a few scripts. They lower the risk, but they don\u2019t remove it.',
+    items: [
+      { label: 'memory', text: 'An agent can miss a rule.', detail: 'It has happened. We added a script to help catch it next time.' },
+      { label: 'timing', text: 'Heat is checked between batches.', detail: 'The machine can still warm up while a batch is running.' },
+      { label: 'testing', text: 'Passing tests is not the whole story.', detail: 'Some things only show when a person tries them.' }
+    ]
+  },
+  {
+    id: 'finish', kicker: '// handover', title: 'How we finish', energy: 1, seconds: 30,
+    lead: 'Work is finished when it has been checked, explained and accepted.',
+    items: [
+      { label: 'check', text: 'Test the assembled result.', detail: 'Parts that work alone can still fail together.' },
+      { label: 'report', text: 'Write down what happened.', detail: 'What worked, what failed and what is still untested.' },
+      { label: 'hand over', text: 'The owner inspects it.', detail: 'What we learn goes into the next project.' }
+    ]
+  }
+];
+
+</script>
+<script>
+// Four threads. An original, locally synthesized score for the presentation.
+(function (w) {
+  'use strict';
+  // v1.2: a slow, four-bar harmonic breath against a soft electronic pulse.
+  const beat = 60 / 108, phrase = 16 * beat, master = .84;
+  // Bass and three slowly shifting voices. Common tones
+  // persist across changes; the upper voice moves independently of the bass.
+  const voicings = [
+    [38, 57, 61, 64], [42, 57, 62, 64],
+    [43, 54, 59, 62], [47, 54, 57, 62],
+    [40, 55, 59, 66], [45, 55, 59, 64],
+    [38, 54, 57, 64], [43, 57, 59, 62],
+    [42, 52, 57, 61], [45, 54, 59, 62],
+    [38, 57, 62, 66]
+  ];
+  const form = [0,1,2, 3,4,7,5, 1,4,2, 6,8,3, 7,4,9,6, 2,1,3,4, 7,8,9, 4,2,5, 1,9,10,10];
+  const gestures = ['touchstart','touchend','pointerdown','keydown'];
+  const hz = n => 440 * Math.pow(2, (n - 69) / 12);
+  const quiet = fn => { try { const p = fn(); if (p && p.catch) p.catch(() => {}); } catch (_) {} };
+
+  w.createScore = function () {
+    let ctx = null, out, pad, timer = null, suspendTimer = null, endTail = null;
+    let active = false, muted = false, energy = 0, origin = 0, step = 0, lastAccent = -Infinity;
+
+    function unlock() {
+      if (active && ctx && ctx.state !== 'running') quiet(() => ctx.resume());
+    }
+    function listen(on) {
+      const action = on ? 'addEventListener' : 'removeEventListener';
+      if (w[action]) for (const type of gestures) w[action](type, unlock, {capture:true, passive:true});
+    }
+    function fade(to, duration) {
+      const t = ctx.currentTime, g = out.gain;
+      if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(t);
+      else { const v = g.value; g.cancelScheduledValues(t); g.setValueAtTime(v, t); }
+      g.linearRampToValueAtTime(to, t + duration);
+    }
+    function wave(partials) {
+      return ctx.createPeriodicWave ? ctx.createPeriodicWave(new Float32Array(partials.length), new Float32Array(partials)) : null;
+    }
+    // One bounded voice. Nothing loops, including the soft pitch-falling drum.
+    function note(n, t, attack, length, level, pan, color, fall) {
+      const osc = ctx.createOscillator(), env = ctx.createGain();
+      if (color) osc.setPeriodicWave(color);
+      const f = hz(n);
+      osc.frequency.setValueAtTime(f, t);
+      if (fall) osc.frequency.exponentialRampToValueAtTime(f * fall, t + .105);
+      const g = env.gain;
+      g.setValueAtTime(0, t);
+      g.linearRampToValueAtTime(level, t + attack);
+      if (length > phrase) {
+        g.linearRampToValueAtTime(level * .68, t + phrase - .44);
+        g.linearRampToValueAtTime(0, t + length);
+      } else {
+        g.exponentialRampToValueAtTime(.000015, t + length - .012);
+        g.linearRampToValueAtTime(0, t + length);
+      }
+      osc.connect(env);
+      if (pan && ctx.createStereoPanner) {
+        const p = ctx.createStereoPanner(); p.pan.value = pan; env.connect(p); p.connect(out);
+      } else env.connect(out);
+      osc.start(t); osc.stop(t + length + .01);
+    }
+    // Short, rounded resonant sweeps; glide into a chord tone on tied notes.
+    // Pitch and filter share the audio clock, not a frame-rate callback.
+    function bass(n, t, glide, weight) {
+      const amp = [.056,.069,.085][energy] * weight;
+      if (!ctx.createBiquadFilter) { note(n,t,.014,.37,amp,0,pad); return; }
+      const osc = ctx.createOscillator(), lp = ctx.createBiquadFilter(), env = ctx.createGain();
+      const f = hz(n), width = .82 + .18 * Math.sin(t * .53), len = glide ? .44 : .295;
+      osc.type = 'sawtooth'; osc.frequency.setValueAtTime(f, t);
+      if (glide) osc.frequency.exponentialRampToValueAtTime(hz(n + glide), t + .116);
+      lp.type = 'lowpass'; lp.Q.value = 5.6 + 1.65 * energy;
+      const cutoff = lp.frequency;
+      cutoff.setValueAtTime(155, t);
+      cutoff.linearRampToValueAtTime(200 + [210,380,620][energy] * width * weight, t + .022);
+      cutoff.exponentialRampToValueAtTime(138 + .22 * f, t + len * .83);
+      const g = env.gain;
+      g.setValueAtTime(0,t); g.linearRampToValueAtTime(amp,t+.014);
+      g.linearRampToValueAtTime(amp * .56,t + len * .42);
+      g.exponentialRampToValueAtTime(.00002,t+len);
+      osc.connect(lp); lp.connect(env); env.connect(out);
+      osc.start(t); osc.stop(t + len + .01);
+    }
+    function groove(ch, s, t, bar) {
+      // A sparse offbeat answer grows into four soft kicks per bar. Empty
+      // sixteenths stay empty so the score leaves room for the text.
+      const root = ch[0], pos = s % 8, lift = energy === 2;
+      if (s % (lift ? 1 : energy ? 2 : 4) === 0) {
+        const gain = [.058,.084,.104][energy] * (s % 4 ? .85 : 1);
+        note(48, t, .009, .50, gain, 0, null, .43);
+        note(54, t+.004, .01, .23, gain*.37, 0, null, .69);
+      }
+      if (pos === 0 || pos === 4) bass(root, t + beat * .5, 0, .92);
+      if (pos === 2) bass(root + (bar % 2 ? 12 : 7), t + beat * .27, bar % 2 ? -5 : 5, .78);
+      if (pos === 6) bass(root + 7, t + beat * .52, 0, .67);
+      if (energy && (pos === 1 || pos === 5)) bass(root, t + beat * .76, 0, .62);
+      if (lift && pos === 3) bass(root + 12, t + beat * .52, -12, .77);
+      if (lift && pos === 7 && s !== 15) bass(root, t + beat * .28, 7, .61);
+      if (lift && s % 2 === 1) {
+        note(82, t+beat*.51, .007, .112, .013, s%4===1 ? .32 : -.32, null, .65);
+      }
+    }
+    function playStep(i, t) {
+      const bar = Math.floor(i / 16) % form.length, s = i % 16;
+      const ch = voicings[form[bar]];
+      if (!s) {
+        // Four soft entries, offset just enough to hear the chord assemble.
+        note(ch[0], t, .72, phrase + .84, .083, 0, pad);
+        for (let k = 1; k < 4; k++) {
+          note(ch[k] + (k === 2 ? -.026 : .015), t + .08 * k, .87 + k * .21,
+            phrase + 1.25, .047 - k * .004, [0,-.34,.31,-.08][k], pad);
+        }
+      }
+      groove(ch, s, t, bar);
+    }
+    function schedule() {
+      if (!active || muted || !ctx) return;
+      const now = ctx.currentTime;
+      // Skip stale events after a long stall. Never play missed beats in a burst.
+      step = Math.max(step, Math.ceil((now - origin - .025) / beat));
+      while (origin + step * beat <= now + .24) {
+        playStep(step, Math.max(now + .005, origin + step * beat)); step++;
+      }
+    }
+    function syncClock() {
+      if (!active || muted || !ctx) {
+        w.clearInterval(timer); timer = null;
+      } else if (timer === null) {
+        // Keep musical time while muted without generating notes. If a chord
+        // entrance was skipped, fill only the gap until the next downbeat.
+        const pos = (ctx.currentTime - origin) / phrase, bar = Math.floor(pos);
+        const left = (bar + 1 - pos) * phrase;
+        if (bar >= 0 && step <= bar * 16 && (pos - bar) * phrase > .025 && left > .25) {
+          const ch = voicings[form[bar % form.length]];
+          for (let k = 0; k < 4; k++) note(ch[k], ctx.currentTime + .01, .12, left + .55,
+            k ? .042 : .072, [0,-.34,.31,-.08][k], pad);
+        }
+        schedule(); timer = w.setInterval(schedule, 95);
+      }
+    }
+    function start() {
+      const AC = w.AudioContext || w.webkitAudioContext;
+      if (!AC) return;
+      if (active && ctx && ctx.state !== 'closed') { unlock(); return; }
+      if (endTail) endTail();
+      w.clearTimeout(suspendTimer);
+      try {
+        if (!ctx || ctx.state === 'closed') {
+          quiet(() => { if (w.navigator.audioSession) w.navigator.audioSession.type = 'playback'; });
+          ctx = new AC();
+          // Stay inside the Play gesture, including on browsers with async resume.
+          quiet(() => ctx.resume());
+          quiet(() => {
+            const kick = ctx.createBufferSource();
+            kick.buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * .08), ctx.sampleRate);
+            kick.connect(ctx.destination); kick.start(0);
+          });
+          out = ctx.createGain(); out.gain.value = 0; out.connect(ctx.destination);
+          pad = wave([0,1,.29,.11,.032,.017]);
+          step = 0; origin = ctx.currentTime + .035; lastAccent = -Infinity;
+        } else quiet(() => ctx.resume());
+        active = true; listen(true); fade(muted ? 0 : master, .18);
+        syncClock();
+      } catch (_) { stop(); }
+    }
+    function pause() {
+      if (!active || !ctx) return;
+      active = false; listen(false); w.clearInterval(timer); timer = null;
+      const current = ctx;
+      quiet(() => fade(0, .045));
+      suspendTimer = w.setTimeout(() => {
+        if (!active && ctx === current) quiet(() => current.suspend());
+      }, 65);
+    }
+    function stop() {
+      active = false; listen(false); w.clearInterval(timer); timer = null; w.clearTimeout(suspendTimer);
+      if (!ctx) return;
+      const old = ctx, bus = out;
+      quiet(() => fade(0, .68));
+      ctx = out = pad = null;
+      let pending;
+      endTail = () => {
+        w.clearTimeout(pending); endTail = null;
+        quiet(() => bus.disconnect()); quiet(() => old.close());
+      };
+      if (old.state === 'running' && !muted) pending = w.setTimeout(endTail, 740); else endTail();
+    }
+    function setEnergy(value) { energy = value === 2 ? 2 : value === 1 ? 1 : 0; }
+    function setMuted(value) {
+      muted = !!value;
+      if (muted && endTail) endTail();
+      if (active && ctx) {
+        if (!muted) unlock();
+        quiet(() => fade(muted ? 0 : master, muted ? .035 : .14));
+        syncClock();
+      }
+    }
+    function accent() {
+      if (!active || muted || !ctx || ctx.currentTime - lastAccent < .9) return;
+      lastAccent = ctx.currentTime;
+      // Mark a transition with a soft drum swell, not a melodic cue.
+      note(49, lastAccent + .024, .032, .48, .061, 0, null, .46);
+    }
+    return {start, pause, resume:start, stop, setEnergy, setMuted, accent};
+  };
+})(window);
+
+</script>
+<script>
+// Navigation, Play mode and rendering.
+(function () {
+'use strict';
+function start(win, doc, slides, createScore) {
+  const el = (tag, cls, parent, text) => {
+    const n = doc.createElement(tag);
+    if (cls) n.className = cls;
+    if (text) n.textContent = text;
+    if (parent) parent.appendChild(n);
+    return n;
+  };
+  const score = createScore ? createScore() : null;
+  const sound = (name, arg) => { try { if (score) score[name](arg); } catch (_) { /* audio never breaks the deck */ } };
+  const stage = el('main', '', doc.body);
+  stage.id = 'stage';
+  const controls = el('nav', '', doc.body);
+  controls.id = 'controls';
+  let index = 0, playing = false, started = false, elapsed = 0, muted = false, view = null;
+
+  const words = (s) => String(s || '').split(/\s+/).filter(Boolean).length;
+  const viewsOf = (s) => s.modes ? s.modes.map((m) => m.items) : [s.items || []];
+  const duration = (s) => s.seconds || Math.min(30, Math.max(8,
+    words(s.title + ' ' + s.lead) / 2.5 + viewsOf(s).flat().reduce((t, i) => t + words(i.label + ' ' + i.text + ' ' + (i.detail || '')), 0) / 3));
+
+  const button = (label, name, action) => {
+    const b = el('button', 'ctl', controls, label);
+    b.type = 'button';
+    b.setAttribute('aria-label', name);
+    b.addEventListener('click', action);
+    return b;
+  };
+  button('\u2190', 'Previous slide', () => go(index - 1));
+  const playButton = button('play', 'Play', () => toggle());
+  button('\u2192', 'Next slide', () => go(index + 1));
+  const muteButton = button('sound on', 'Mute', () => mute());
+  const rail = el('div', '', controls);
+  rail.id = 'rail';
+  const ticks = slides.map((s, i) => {
+    const t = el('button', 'tick', rail);
+    t.type = 'button';
+    t.setAttribute('aria-label', 'Slide ' + (i + 1) + ': ' + s.title);
+    t.addEventListener('click', () => go(i));
+    return t;
+  });
+  const count = el('span', '', controls);
+  count.id = 'count';
+
+  function showItems(list, items) {
+    list.replaceChildren();
+    view.items = items.map((item) => {
+      const b = el('button', 'item', el('li', '', list));
+      b.type = 'button';
+      el('span', 'item-label', b, item.label);
+      el('span', 'item-text', b, item.text);
+      if (item.detail) el('span', 'item-detail', b, item.detail);
+      b.setAttribute('aria-expanded', 'false');
+      b.addEventListener('click', () => expand(b, b.getAttribute('aria-expanded') !== 'true'));
+      return b;
+    });
+  }
+  const expand = (b, open) => b.setAttribute('aria-expanded', String(open));
+  function setMode(m) {
+    view.mode = m; view.lit = -1;
+    view.modeButtons.forEach((b, i) => b.setAttribute('aria-pressed', String(i === m)));
+    showItems(view.list, view.slide.modes[m].items);
+  }
+  function render() {
+    const s = slides[index];
+    stage.replaceChildren();
+    const box = el('section', 'slide', stage);
+    box.setAttribute('data-id', s.id);
+    el('p', 'kicker', box, s.kicker);
+    el('h1', 'title', box, s.title);
+    el('p', 'lead', box, s.lead);
+    if (s.marks) {
+      const row = el('div', 'marks', box);
+      s.marks.forEach((m) => {
+        const f = el('figure', 'mark', row);
+        el('pre', 'mark-art', f, m.art).setAttribute('aria-hidden', 'true');
+        el('figcaption', 'mark-name', f, m.name);
+      });
+    }
+    view = { slide: s, mode: 0, modeButtons: [], items: [], list: null, lit: -1 };
+    if (s.modes) {
+      const bar = el('div', 'modes', box);
+      view.modeButtons = s.modes.map((m, i) => {
+        const b = el('button', 'mode', bar, m.name);
+        b.type = 'button';
+        // Restart Play from this mode, so it is not switched straight back.
+        b.addEventListener('click', () => { const p = pace(s); elapsed = i ? p.lead + i * p.part + 0.001 : 0; setMode(i); });
+        return b;
+      });
+    }
+    view.list = el('ul', 'items', box);
+    if (s.modes) setMode(0); else showItems(view.list, s.items || []);
+    ticks.forEach((t, i) => t.setAttribute('aria-current', String(i === index)));
+    count.textContent = (index + 1) + ' / ' + slides.length;
+    doc.body.setAttribute('data-energy', String(s.energy || 0));
+    stage.scrollTop = 0;
+  }
+  function go(i) {
+    const next = Math.max(0, Math.min(slides.length - 1, i));
+    if (next === index) return;
+    index = next; elapsed = 0;
+    render();
+    if (playing) cue();
+  }
+  function cue() {
+    sound('setEnergy', slides[index].energy || 0);
+    if (slides[index].energy === 2) sound('accent');
+  }
+  function label() {
+    playButton.textContent = playing ? 'pause' : 'play';
+    playButton.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    doc.body.classList.toggle('playing', playing);
+  }
+  function toggle() {
+    if (playing) { playing = false; sound('pause'); }
+    else {
+      if (started) sound('resume'); else { sound('start'); sound('setMuted', muted); }
+      playing = true; started = true; cue();
+    }
+    label();
+  }
+  function mute() {
+    muted = !muted;
+    sound('setMuted', muted);
+    muteButton.textContent = muted ? 'sound off' : 'sound on';
+    muteButton.setAttribute('aria-label', muted ? 'Unmute' : 'Mute');
+  }
+  // Time to read the title before the first item opens, and to finish the last one.
+  function pace(s) {
+    const total = duration(s), views = viewsOf(s).length, lead = Math.min(5, total * 0.25), tail = Math.min(3, total * 0.15);
+    return { total, views, lead, part: (total - lead - tail) / views };
+  }
+  // Play walks through every mode and item, moves on, and starts again after the last slide.
+  function tick(dt) {
+    if (!playing) return;
+    elapsed += dt;
+    const s = view.slide, p = pace(s);
+    if (elapsed >= p.total) { go(index === slides.length - 1 ? 0 : index + 1); return; }
+    if (elapsed < p.lead) return;
+    const at = elapsed - p.lead, m = Math.min(p.views - 1, Math.floor(at / p.part));
+    if (s.modes && m !== view.mode) { setMode(m); sound('accent'); }
+    const n = view.items.length, k = n ? Math.min(n - 1, Math.floor((at - m * p.part) / p.part * n)) : -1;
+    if (k >= 0 && k !== view.lit) {
+      view.lit = k;
+      view.items.forEach((b, i) => { b.classList.toggle('is-lit', i === k); expand(b, i === k); });
+      if (view.items[k].scrollIntoView) view.items[k].scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  let down = null, swiped = false;
+  stage.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; swiped = false; });
+  stage.addEventListener('pointercancel', () => { down = null; });
+  stage.addEventListener('pointerup', (e) => {
+    if (!down) return;
+    const dx = e.clientX - down.x, dy = e.clientY - down.y;
+    down = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) { swiped = true; go(index + (dx < 0 ? 1 : -1)); }
+  });
+  // A click on empty space moves on; the left quarter goes back.
+  stage.addEventListener('click', (e) => {
+    if (swiped) { swiped = false; return; }
+    if (e.target && e.target.closest && e.target.closest('button')) return;
+    go(index + (e.clientX < win.innerWidth * 0.25 ? -1 : 1));
+  });
+  win.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if ((e.key === ' ' || e.key === 'Enter') && e.target && e.target.tagName === 'BUTTON') return;
+    const action = {
+      ArrowRight: () => go(index + 1), PageDown: () => go(index + 1),
+      ArrowLeft: () => go(index - 1), PageUp: () => go(index - 1),
+      Home: () => go(0), End: () => go(slides.length - 1),
+      ' ': toggle, m: mute, M: mute
+    }[e.key];
+    if (action) { e.preventDefault(); action(); }
+  });
+  doc.addEventListener('visibilitychange', () => { if (doc.hidden && playing) toggle(); });
+
+  render(); label();
+  let last = Date.now();
+  win.setInterval(() => { const t = Date.now(); tick(Math.min(1, (t - last) / 1000)); last = t; }, 250);
+  return { go, toggle, tick, duration, state: () => ({ index, playing, started, muted, mode: view.mode, items: view.items }) };
+}
+if (typeof window !== 'undefined' && typeof document !== 'undefined')
+  window.deck = start(window, document, window.SLIDES, window.createScore);
+if (typeof module !== 'undefined') module.exports = { start };
+})();
+
+</script>
+<script>
+// Line drawing beside the text, in the style of a commit graph: one line per agent.
+// Optional: it only reads the page that deck.js renders. Without it the deck still works.
+(function () {
+'use strict';
+const TAU = Math.PI * 2, POINTS = 56, WORK = 4; // lanes 0 to 3 are agents, lane 4 is the work passing between them
+const mix = (a, b, t) => a + (b - a) * t;
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const even = (i) => -.75 + .5 * i;
+const steps = (s) => -.75 + .5 * (smooth(.18, .33, s) + smooth(.43, .57, s) + smooth(.67, .82, s));
+const straight = (i) => i === WORK ? 0 : even(i);
+const weave = (i, s) => i === WORK ? 0 : .8 * Math.sin(TAU * .85 * s + i * TAU / 4);
+const joinAt = (end) => (i, s) => i === WORK ? 0 : mix(even(i), 0, smooth(.04, end, s));
+const gates = (at, gap) => at.map((s, k) => ({ s, gap: gap || 0, centre: gap ? [-.5, .25, 0][k] : 0 }));
+
+// lane(i, s): position across the drawing (-1 to 1) at distance s (0 to 1) along it.
+// lit: what the current item highlights.
+const SCENES = {
+  space: { lane: (i, s) => i === WORK ? 0 : mix(even(i), -.15 + .1 * i, smooth(.08, .55, s)), lit: 'stretch' },
+  roles: { lane: straight, lit: 'lane', names: 'lane' },
+  owner: { lane: joinAt(.42), gates: gates([.6]), hold: .6, lit: 'stretch' },
+  flow: { lane: (i, s) => i === WORK ? steps(s) : even(i), work: 1, nodes: [.12, .38, .62, .88].map((s, i) => ({ s, c: even(i) })), lit: 'node', names: 'node' },
+  guardrails: { lane: straight, gates: gates([.16, .39, .62, .85]), lit: 'gate', names: 'gate' },
+  freedom: { lane: weave, bounds: 1, lit: 'lane' },
+  'both/0': { lane: straight, gates: gates([.22, .5, .78]), bounds: 1, lit: 'gate' },
+  'both/1': { lane: weave, bounds: 1, lit: 'lane' },
+  limits: { lane: straight, gates: gates([.22, .5, .78], .5), lit: 'gate', names: 'gate' },
+  finish: { lane: joinAt(.6), nodes: [{ s: .93, c: 0 }], end: .93, lit: 'stretch' }
+};
+// Where a moving mark is, for u from 0 to 1. With a hold it waits at the gate, then goes on.
+function travel(u, hold, end) {
+  if (!hold) return u * (end || 1);
+  if (u < .4) return hold * smooth(0, .4, u);
+  if (u < .64) return hold;
+  return mix(hold, 1, smooth(.64, 1, u));
+}
+
+// Agent marks: plain solids, lit and dithered into a grid of dots.
+const DOTS = 36, BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const REST = [-.55, .6, .58]; // light from the upper left
+const lit3 = (x, y, z, l) => .22 + .82 * Math.max(0, x * l[0] + y * l[1] + z * l[2]);
+// Brightness at x, y (-1 to 1, y up), or -1 outside the shape.
+const SHAPES = {
+  ring(x, y, l) {
+    const r = Math.hypot(x, y), d = (r - .66) / .27;
+    return Math.abs(d) >= 1 ? -1 : lit3(x / r * d, y / r * d, Math.sqrt(1 - d * d), l);
+  },
+  cube(x, y, l) {
+    const a = Math.abs(x), k = a * .577;
+    if (a > .81 || Math.abs(y) > .94 - k) return -1;
+    if (Math.abs(y - k) < .035 || (y < 0 && a < .03)) return 0; // edges
+    return y > k ? lit3(0, .82, .57, l) : lit3(x < 0 ? -.71 : .71, -.41, .57, l);
+  },
+  orb(x, y, l) {
+    const r = Math.hypot(x, y) / .92;
+    return r >= 1 ? -1 : lit3(x / .92, y / .92, Math.sqrt(1 - r * r), l);
+  },
+  prism(x, y, l) {
+    if (Math.abs(x) / .74 + Math.abs(y) / .95 > 1) return -1;
+    if (Math.abs(x) < .03 || Math.abs(y) < .03) return 0;
+    return lit3(x < 0 ? -.62 : .62, y < 0 ? -.48 : .48, .62, l);
+  }
+};
+const spot = (k) => (k + .5) / DOTS * 2 - 1;
+const isOn = (b, col, row) => b > (BAYER[(row % 4) * 4 + col % 4] + .5) / 16;
+
+function start(win, doc) {
+  const canvas = doc.createElement('canvas'), pen = canvas.getContext && canvas.getContext('2d');
+  if (!pen) return null;
+  canvas.id = 'scene';
+  canvas.setAttribute('aria-hidden', 'true');
+  doc.body.insertBefore(canvas, doc.body.firstChild);
+  doc.body.classList.add('has-scene');
+  const wideQuery = win.matchMedia('(min-width: 900px), (min-aspect-ratio: 6/5)');
+  const calm = win.matchMedia('(prefers-reduced-motion: reduce)');
+  let w = 0, h = 0, wide = true, scene = SCENES.space, key = '', labels = [], lit = -1, hover = -1;
+  let marksNow = [], beat = 0;
+  let clock = 0, last = 0, awakeUntil = 0, frame = 0, marks = 0;
+  const lanes = Array.from({ length: 5 }, (_, i) => Array.from({ length: POINTS }, (_, k) => scene.lane(i, k / (POINTS - 1))));
+  const glow = [0, 0, 0, 0, 0], gateNow = Array.from({ length: 4 }, () => ({ s: .5, a: 0, gap: 0, centre: 0, glow: 0 }));
+  const nodeNow = Array.from({ length: 4 }, () => ({ s: .5, c: 0, a: 0, glow: 0 }));
+  const now = { work: 0, bounds: 0, stretch: 0, at: .5, names: 0 };
+
+  const paper = (a) => 'rgba(232,220,192,' + a.toFixed(3) + ')', accent = (a) => 'rgba(207,162,102,' + a.toFixed(3) + ')';
+  const xy = (s, c) => wide ? [w * (.38 + .3 * c), h * (.1 + .82 * s)] : [w * (.06 + .88 * s), h * (.54 + .36 * c)];
+  function read() { // what deck.js is showing
+    const slide = doc.querySelector('section.slide');
+    if (!slide) return;
+    const id = slide.getAttribute('data-id'), items = Array.from(doc.querySelectorAll('button.item'));
+    const mode = Array.from(doc.querySelectorAll('button.mode')).findIndex((b) => b.getAttribute('aria-pressed') === 'true');
+    const next = mode < 0 ? id : id + '/' + mode;
+    if (next !== key && SCENES[next]) { key = next; scene = SCENES[next]; marks = 0; now.names = 0; hover = -1; }
+    findMarks();
+    labels = items.map((b) => { const l = b.querySelector('.item-label'); return l ? l.textContent : ''; });
+    lit = items.findIndex((b) => b.classList.contains('is-lit') && b.getAttribute('aria-expanded') === 'true');
+    if (lit < 0) lit = items.findIndex((b) => b.getAttribute('aria-expanded') === 'true');
+    wake();
+  }
+  // The page holds each mark as Braille text. Where canvas works, draw the same dots with moving light instead.
+  function findMarks() {
+    const arts = Array.from(doc.querySelectorAll('pre.mark-art')), slide = (win.SLIDES || []).find((x) => x.id === key);
+    if (!arts.length) { marksNow = []; return; }
+    if (marksNow.length && marksNow[0].art === arts[0]) return;
+    marksNow = arts.map((art, i) => {
+      const c = doc.createElement('canvas'), shape = SHAPES[((slide && slide.marks || [])[i] || {}).shape];
+      if (!shape || !art.parentNode) return null;
+      c.className = 'mark-shape';
+      c.setAttribute('aria-hidden', 'true');
+      art.parentNode.insertBefore(c, art);
+      art.style.display = 'none';
+      return { art, shape, pen: c.getContext('2d'), canvas: c, i };
+    }).filter(Boolean);
+    drawMarks();
+  }
+  function drawMarks() {
+    const still = calm.matches, turn = still ? 0 : clock * .35, ratio = Math.min(3, win.devicePixelRatio || 1);
+    marksNow.forEach(({ shape, pen: ink, canvas: c, i }) => {
+      const size = c.clientWidth || 72, px = Math.round(size * ratio), step = px / DOTS;
+      if (c.width !== px) { c.width = px; c.height = px; }
+      ink.clearRect(0, 0, px, px);
+      // The light swings slowly from side to side, a little later for each mark.
+      const raw = still ? REST : [-.2 + .6 * Math.sin(turn - i * .7), .55 + .12 * Math.cos(turn * .8), .6], len = Math.hypot(raw[0], raw[1], raw[2]);
+      const light = raw.map((v) => v / len);
+      const scan = still ? -9 : ((clock * 5 + i * 9) % (DOTS + 24)) - 12, levels = [[], [], [], [], []];
+      const put = (col, row, v) => levels[Math.max(0, Math.min(4, Math.floor(v * 5)))].push(col, row);
+      for (let row = 0; row < DOTS; row++) {
+        const band = .18 * Math.exp(-Math.pow((row - scan) / 2.2, 2)) - (row % 2 ? .07 : 0); // scanlines
+        for (let col = 0; col < DOTS; col++) {
+          const b = shape(spot(col), -spot(row), light);
+          if (b > 0 && isOn(b + band * .5, col, row)) put(col, row, .25 + .65 * b + band);
+        }
+      }
+      if (!still) for (let k = 0; k < 9; k++) { // a few loose dots drifting off the shape
+        const age = (clock * .06 + k * .377 + i * .13) % 1, dir = k * 2.4 + i, r = .8 + .45 * age;
+        const col = Math.floor((r * Math.cos(dir + age * .5) + 1) / 2 * DOTS), row = Math.floor((r * Math.sin(dir + age * .5) + 1) / 2 * DOTS);
+        if (col >= 0 && row >= 0 && col < DOTS && row < DOTS && shape(spot(col), -spot(row), light) < 0) put(col, row, .5 * Math.sin(Math.PI * age));
+      }
+      levels.forEach((dots, n) => {
+        ink.fillStyle = paper(.22 + .195 * n); ink.beginPath();
+        for (let d = 0; d < dots.length; d += 2) { const x = (dots[d] + .5) * step, y = (dots[d + 1] + .5) * step; ink.moveTo(x + step * .31, y); ink.arc(x, y, step * .31, 0, TAU); }
+        ink.fill();
+      });
+    });
+  }
+  function ease(dt) {
+    const k = 1 - Math.exp(-dt * 3.2), to = (a, b) => a + (b - a) * k, on = hover >= 0 ? hover : lit;
+    for (let i = 0; i < 5; i++) {
+      for (let p = 0; p < POINTS; p++) lanes[i][p] = to(lanes[i][p], scene.lane(i, p / (POINTS - 1)));
+      glow[i] = to(glow[i], scene.lit === 'lane' && on === i ? 1 : 0);
+    }
+    gateNow.forEach((g, i) => {
+      const t = (scene.gates || [])[i];
+      if (t) { if (g.a < .02) g.s = t.s; g.s = to(g.s, t.s); g.gap = to(g.gap, t.gap); g.centre = to(g.centre, t.centre); }
+      g.a = to(g.a, t ? 1 : 0); g.glow = to(g.glow, scene.lit === 'gate' && on === i ? 1 : 0);
+    });
+    nodeNow.forEach((n, i) => {
+      const t = (scene.nodes || [])[i];
+      if (t) { if (n.a < .02) { n.s = t.s; n.c = t.c; } n.s = to(n.s, t.s); n.c = to(n.c, t.c); }
+      n.a = to(n.a, t ? 1 : 0); n.glow = to(n.glow, scene.lit === 'node' && on === i ? 1 : 0);
+    });
+    now.work = to(now.work, scene.work || 0); now.bounds = to(now.bounds, scene.bounds || 0);
+    now.stretch = to(now.stretch, scene.lit === 'stretch' && on >= 0 ? 1 : 0);
+    if (on >= 0) now.at = to(now.at, (on + .5) / Math.max(1, labels.length));
+    now.names = to(now.names, 1); marks = to(marks, 1);
+  }
+  const line = (a, b, style, width) => { pen.strokeStyle = style; pen.lineWidth = width; pen.beginPath(); pen.moveTo(a[0], a[1]); pen.lineTo(b[0], b[1]); pen.stroke(); };
+  const laneAt = (i, s) => { const f = Math.min(.9999, Math.max(0, s)) * (POINTS - 1), p = Math.floor(f); return mix(lanes[i][p], lanes[i][p + 1], f - p); };
+  function trace(i, style, width) {
+    pen.strokeStyle = style; pen.lineWidth = width; pen.beginPath();
+    for (let p = 0; p < POINTS; p++) { const q = xy(p / (POINTS - 1), lanes[i][p]); if (p) pen.lineTo(q[0], q[1]); else pen.moveTo(q[0], q[1]); }
+    pen.stroke();
+  }
+  function dot(q, r, style) { pen.fillStyle = style; pen.beginPath(); pen.arc(q[0], q[1], r, 0, TAU); pen.fill(); }
+  function name(text, q, a, align) { pen.font = '12px ui-monospace, Menlo, monospace'; pen.textAlign = align; pen.textBaseline = 'middle'; pen.fillStyle = paper(a); pen.fillText(text, q[0], q[1]); }
+  function draw() {
+    pen.clearRect(0, 0, w, h);
+    pen.lineCap = 'round'; pen.lineJoin = 'round';
+    if (now.bounds > .01) for (const c of [-1, 1]) line(xy(0, c), xy(1, c), accent(.5 * now.bounds), 1);
+    for (let i = 0; i < 4; i++) trace(i, paper(.3 + .55 * glow[i]), 1 + .8 * glow[i]);
+    if (now.work > .01) trace(WORK, accent(.85 * now.work), 1.5);
+    if (now.stretch > .01) { // brighten the part of the lines the current item is about
+      const a = xy(0, 0), b = xy(1, 0), fade = pen.createLinearGradient(wide ? 0 : a[0], wide ? a[1] : 0, wide ? 0 : b[0], wide ? b[1] : 0);
+      const lo = Math.max(0, now.at - .22), hi = Math.min(1, now.at + .22);
+      fade.addColorStop(lo, paper(0)); fade.addColorStop(now.at, paper(.6 * now.stretch)); fade.addColorStop(hi, paper(0));
+      for (let i = 0; i < 4; i++) trace(i, fade, 1.4);
+    }
+    const u = (clock * .075) % 1, open = scene.hold ? smooth(.56, .64, u) * (1 - smooth(.86, .96, u)) : 0;
+    gateNow.forEach((g) => {
+      if (g.a < .01) return;
+      const gap = Math.max(g.gap, .6 * open) / 2, style = accent(g.a * (.5 + .5 * g.glow)), width = 1 + g.glow;
+      if (gap < .01) line(xy(g.s, -1), xy(g.s, 1), style, width);
+      else { line(xy(g.s, -1), xy(g.s, g.centre - gap), style, width); line(xy(g.s, g.centre + gap), xy(g.s, 1), style, width); }
+    });
+    nodeNow.forEach((n) => { if (n.a > .01) { const q = xy(n.s, n.c); dot(q, 6, 'rgba(12,11,9,' + n.a.toFixed(3) + ')'); dot(q, 3 + 1.5 * n.glow, accent(n.a * (.7 + .3 * n.glow))); } });
+    if (!calm.matches) for (let i = 0; i < 5; i++) { // marks moving along the lines
+      if (i === WORK && now.work < .05) continue;
+      const many = i === WORK || scene.hold ? 1 : 2;
+      for (let m = 0; m < many; m++) {
+        const v = scene.hold ? u : (clock * (.05 + .008 * i) + i * .23 + m / many) % 1, s = travel(v, scene.hold, scene.end);
+        const edge = smooth(0, .08, v) * (1 - smooth(.92, 1, v)), a = marks * edge * (i === WORK ? now.work : 1);
+        for (let t = 5; t > 0; t--) { const p = Math.max(0, travel(Math.max(0, v - t * .008), scene.hold, scene.end)); dot(xy(p, laneAt(i, p)), 1, paper(a * .1 * (6 - t))); }
+        dot(xy(s, laneAt(i, s)), 2, i === WORK ? accent(a) : paper(a));
+      }
+    }
+    if (wide && scene.names) labels.forEach((text, i) => {
+      const on = (hover >= 0 ? hover : lit) === i, a = now.names * (on ? 1 : .55);
+      if (scene.names === 'lane') { const q = xy(0, even(i)); name(text, [q[0], q[1] - (i % 2 ? 25 : 11)], a, 'center'); return; }
+      const spot = (scene.names === 'gate' ? scene.gates : scene.nodes)[i];
+      if (spot) name(text, xy(spot.s, 1.1), a, 'left');
+    });
+  }
+  function resize() {
+    const ratio = Math.min(2, win.devicePixelRatio || 1);
+    wide = wideQuery.matches; w = canvas.clientWidth; h = canvas.clientHeight;
+    canvas.width = Math.max(1, Math.round(w * ratio)); canvas.height = Math.max(1, Math.round(h * ratio));
+    pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+    wake();
+  }
+  // Runs during Play, and for a short while after anything changes. Otherwise it rests.
+  function wake() {
+    awakeUntil = Date.now() + 12000;
+    if (calm.matches) { ease(100); draw(); drawMarks(); return; }
+    if (!frame) { last = 0; frame = win.requestAnimationFrame(loop); }
+  }
+  function loop(t) {
+    frame = 0;
+    if (doc.hidden || (!doc.body.classList.contains('playing') && Date.now() > awakeUntil)) return;
+    frame = win.requestAnimationFrame(loop);
+    if (last && t - last < 30) return; // about 30 frames a second is enough here
+    const dt = last ? Math.min(.1, (t - last) / 1000) : 0;
+    last = t; clock += dt; ease(dt); draw();
+    if (marksNow.length && ++beat % 2) drawMarks(); // half rate: calmer, and cheaper
+  }
+  const overItem = (e) => {
+    const b = e.target && e.target.closest && e.target.closest('button.item');
+    const next = b && e.pointerType === 'mouse' ? Array.from(doc.querySelectorAll('button.item')).indexOf(b) : -1;
+    if (next !== hover) { hover = next; wake(); }
+  };
+  doc.addEventListener('pointerover', overItem);
+  doc.addEventListener('visibilitychange', () => { if (!doc.hidden) wake(); });
+  win.addEventListener('resize', resize);
+  new win.MutationObserver(read).observe(doc.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-expanded', 'aria-pressed', 'class', 'data-id'] });
+  resize(); read();
+  return { state: () => ({ key, lit, hover, wide, frame }), draw, ease };
+}
+if (typeof window !== 'undefined' && typeof document !== 'undefined') window.scene = start(window, document);
+if (typeof module !== 'undefined') module.exports = { SCENES, travel, start, SHAPES, DOTS, REST, spot, isOn };
+})();
+
+</script>
+</body>
+</html>
